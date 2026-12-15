@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#03060f">
+<title>Admin Command — {{TITLE}}</title>
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;900&family=Rajdhani:wght@500;600;700&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/assets/css/theme.css">
+<style>
+  .wrap{max-width:1280px}
+  .atabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:16px;position:sticky;top:0;z-index:30;padding:8px;background:rgba(3,6,15,.85);backdrop-filter:blur(10px);border:1px solid var(--line);border-radius:16px}
+  .atabs button{background:none;border:1px solid transparent;color:var(--muted);padding:9px 12px;border-radius:12px;cursor:pointer;font-family:var(--head);font-size:10.5px;letter-spacing:.12em;position:relative}
+  .atabs button.on{color:var(--cyan);border-color:var(--line2);background:rgba(34,229,255,.1)}
+  .atabs .n{background:var(--red);color:#fff;border-radius:10px;padding:1px 6px;font-size:9px;margin-left:4px}
+  .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:16px}
+  td input,td select{padding:6px 8px;font-size:14px;border-radius:8px}
+  .tog{width:34px;height:34px;border-radius:9px;border:1px solid var(--line);background:rgba(3,8,20,.7);cursor:pointer;color:var(--dim);font-size:16px}
+  .tog.on{background:rgba(60,255,160,.2);border-color:var(--green);color:var(--green)}
+  .fb{border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:10px;background:rgba(3,8,20,.55)}
+  .fb .r{display:flex;gap:10px;flex-wrap:wrap;margin:6px 0}
+  .poster{background:#fff;color:#000;border-radius:18px;padding:28px;text-align:center;max-width:560px;margin:0 auto}
+  .poster h1{color:#000;font-size:28px}
+  .poster .q{width:340px;height:340px;margin:18px auto}
+  .poster .q svg{width:100%;height:100%}
+  .poster p{font-size:18px;font-family:var(--body)}
+  .toolbar{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:12px}
+  .toolbar input,.toolbar select{width:auto;flex:1;min-width:160px}
+</style>
+</head>
+<body>
+<canvas id="bg"></canvas><div class="grid-overlay"></div>
+<div class="wrap">
+  <div class="topbar">
+    <div class="logo"><span class="dot"></span><span>ADMIN COMMAND CENTER</span></div><div class="sp"></div>
+    
+  </div>
+
+
+  <div class="panel" style="max-width:480px;margin:60px auto">
+    <i class="corner c1"></i><i class="corner c2"></i><i class="corner c3"></i><i class="corner c4"></i>
+    <div style="text-align:center" id="bot"></div>
+    <h2 style="justify-content:center">AUTHORIZATION REQUIRED</h2>
+    <form id="lf"><label>Admin password</label><input type="password" name="password" required autofocus>
+      <button class="btn block mt">🔓 Access</button></form>
+  </div>
+  <script src="/assets/js/fx.js"></script>
+  <script>
+    document.getElementById('bot').innerHTML = FX.robotSVG();
+    document.getElementById('lf').onsubmit = async (e) => {
+      e.preventDefault();
+      const r = await fetch('/api?action=admin_login', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(Object.fromEntries(new FormData(e.target)))});
+      const j = await r.json(); if (j.ok) location.reload(); else { FX.toast(j.error, true); FX.mood('alert', 800); }
+    };
+  </script>
+
+</div>
+</body>
+</html>

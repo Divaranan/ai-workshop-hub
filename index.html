@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#03060f">
+<title>{{TITLE}} — Team Portal</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;900&family=Rajdhani:wght@500;600;700&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/assets/css/theme.css">
+</head>
+<body>
+<canvas id="bg"></canvas><div class="grid-overlay"></div><div class="scanline"></div>
+
+<div id="boot"><div class="term"><div class="lines"></div><div class="bar"><i></i></div></div><div class="skip">tap to skip</div></div>
+
+<div class="wrap">
+  <div class="topbar">
+    <div class="logo"><span class="dot"></span><span>TEAM PORTAL</span></div>
+    <div class="sp"></div>
+    <button class="icon-btn" id="muteBtn" title="Sound">🔊 FX</button>
+    <button class="icon-btn hidden" id="logoutBtn">EXIT</button>
+  </div>
+
+  <section class="hero">
+    <div id="heroBot"></div>
+    <div>
+      <h1><span class="glitch" data-text="{{TITLE}}">{{TITLE}}</span></h1>
+      <div class="tag">{{TAGLINE}}</div>
+    </div>
+  </section>
+
+  <div class="ticker" id="ticker"><span></span></div>
+
+  <!-- ============ AUTH ============ -->
+  <div id="auth">
+    <div class="panel" id="regPanel">
+      <i class="corner c1"></i><i class="corner c2"></i><i class="corner c3"></i><i class="corner c4"></i>
+      <h2><span class="ic">🛰️</span> REGISTER YOUR TEAM</h2>
+      <form id="regForm" autocomplete="off">
+        <label>Category</label>
+        <div class="cat-pick" id="catPick">
+          <button type="button" data-v="individual"><span>👤</span>INDIVIDUAL</button>
+          <button type="button" data-v="school"><span>🎓</span>SCHOOL</button>
+          <button type="button" data-v="open"><span>🌐</span>OPEN</button>
+          <button type="button" data-v="government"><span>🏛️</span>GOVERNMENT</button>
+        </div>
+        <div class="grid2">
+          <div><label>Team name</label><input name="name" required maxlength="120" placeholder="e.g. Quantum Questers"></div>
+          <div><label id="instLabel">School / Institution / Office</label><input name="institution" maxlength="160" placeholder="e.g. Kinniya Central College"></div>
+          <div><label>Team leader name</label><input name="leader" required maxlength="120"></div>
+          <div><label>Leader phone</label><input name="phone" required inputmode="tel" maxlength="15" placeholder="07XXXXXXXX"></div>
+          <div><label>From (town / district)</label><input name="district" maxlength="80" placeholder="e.g. Trincomalee"></div>
+          <div><label>Number of members</label>
+            <div class="stepper"><button type="button" data-step="-1">−</button><input name="members" type="number" min="1" max="30" value="3"><button type="button" data-step="1">+</button></div></div>
+        </div>
+        <label>Member names (optional)</label>
+        <textarea name="member_names" placeholder="One name per line"></textarea>
+        <button class="btn block mt" type="submit">⚡ Activate team</button>
+      </form>
+      <p class="muted mt" style="text-align:center">Already registered? <a href="#" id="toLogin">Log in with your team code</a></p>
+    </div>
+
+    <div class="panel hidden" id="deskNote" style="text-align:center;border-color:rgba(60,255,160,.5)">
+      <i class="corner c1"></i><i class="corner c2"></i><i class="corner c3"></i><i class="corner c4"></i>
+      <div style="font-size:46px">📱</div>
+      <h2 style="justify-content:center;color:var(--green)">GET YOUR TEAM QR</h2>
+      <p>Go to the <b>Registration Desk</b>. A volunteer will register your team and give you <b>your own QR code</b>.<br>Scan it with your phone camera — your team page opens instantly.</p>
+    </div>
+    <div class="panel hidden" id="loginPanel">
+      <i class="corner c1"></i><i class="corner c2"></i><i class="corner c3"></i><i class="corner c4"></i>
+      <h2><span class="ic">🔑</span> TEAM LOGIN</h2>
+      <p class="muted" style="margin-bottom:6px">Lost the QR? Log in with your team code (on your slip) + last 4 digits of the leader's phone.</p>
+      <form id="loginForm" autocomplete="off">
+        <div class="grid2">
+          <div><label>Team code</label><input name="code" required placeholder="e.g. SCH-004" style="text-transform:uppercase"></div>
+          <div><label>Last 4 digits of leader phone</label><input name="phone" required inputmode="numeric" maxlength="15"></div>
+        </div>
+        <button class="btn block mt" type="submit">🔓 Log in</button>
+      </form>
+      <p class="muted mt" style="text-align:center">New team? <a href="#" id="toReg">Register here</a></p>
+    </div>
+  </div>
+
+  <!-- ============ APP ============ -->
+  <div id="app" class="hidden">
+    <div id="v-home" class="view"></div>
+    <div id="v-info" class="view hidden"></div>
+    <div id="v-feedback" class="view hidden"></div>
+    <div id="v-help" class="view hidden"></div>
+  </div>
+</div>
+
+<nav class="tabs hidden" id="tabs">
+  <button data-v="home" class="on"><span class="i">🏠</span>HOME</button>
+  <button data-v="info"><span class="i">📡</span>INFO</button>
+  <button data-v="feedback"><span class="i">💬</span>FEEDBACK</button>
+  <button data-v="help" class="sos"><span class="i">🚨</span>HELP / SOS<span class="badge hidden" id="helpBadge"></span></button>
+</nav>
+
+<div id="buddy"><div class="bubble"></div><div id="buddyBot"></div></div>
+
+<script>window.EVENT = {{EVENT_JSON}};</script>
+<script src="/assets/js/qrcode.js"></script>
+<script src="/assets/js/fx.js"></script>
+<script src="/assets/js/app.js"></script>
+</body>
+</html>

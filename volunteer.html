@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#03060f">
+<title>Volunteer Console — {{TITLE}}</title>
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;900&family=Rajdhani:wght@500;600;700&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/assets/css/theme.css">
+<style>
+  .duty{display:flex;align-items:center;gap:14px}
+  .radar{width:70px;height:70px;border-radius:50%;border:2px solid var(--green);position:relative;overflow:hidden;flex:none;box-shadow:0 0 20px rgba(60,255,160,.3)}
+  .radar::before{content:"";position:absolute;inset:0;background:conic-gradient(from 0deg,rgba(60,255,160,.6),transparent 30%);animation:spin 2s linear infinite}
+  .em{border:1px solid var(--red);border-radius:14px;padding:14px;margin-top:10px;background:rgba(255,59,92,.08)}
+  .em.ack{border-color:var(--amber);background:rgba(255,197,61,.06)}
+</style>
+</head>
+<body>
+<canvas id="bg"></canvas><div class="grid-overlay"></div>
+<div class="wrap">
+  <div class="topbar"><div class="logo"><span class="dot"></span><span>VOLUNTEER CONSOLE</span></div><div class="sp"></div><a class="icon-btn" href="/desk" style="text-decoration:none">📝 DESK</a><button class="icon-btn hidden" id="out">OFF DUTY</button></div>
+
+  <div class="panel" id="loginP">
+    <i class="corner c1"></i><i class="corner c2"></i><i class="corner c3"></i><i class="corner c4"></i>
+    <div class="row"><div id="bot" style="width:110px"></div><div><h2 style="margin:0">START DUTY</h2><p class="muted">Keep this page open (screen on, volume up). Each SOS rings ONE random volunteer on duty — if they don't answer in time it jumps to another.</p></div></div>
+    <form id="lf"><div class="grid2"><div><label>Your name</label><input name="name" required></div><div><label>Volunteer PIN</label><input name="pin" type="password" inputmode="numeric" required></div></div>
+    <button class="btn green block mt">🛡️ Go on duty</button></form>
+  </div>
+
+  <div id="main" class="hidden">
+    <div class="panel"><i class="corner c1"></i><i class="corner c2"></i><i class="corner c3"></i><i class="corner c4"></i>
+      <div class="duty"><div class="radar"></div><div><h2 style="margin:0;color:var(--green)">ON DUTY — MONITORING</h2><div class="muted" id="who"></div><div class="muted" id="sync" style="font-size:13px"></div></div></div>
+      <div class="row mt"><button class="btn ghost sm" id="test">🔔 Test alarm</button><span class="muted" style="font-size:13px" id="wl"></span></div>
+    </div>
+    <div class="panel"><i class="corner c1"></i><i class="corner c2"></i><i class="corner c3"></i><i class="corner c4"></i><h2 style="color:var(--red)"><span class="ic">🚨</span> ACTIVE SOS</h2><div id="ems"></div></div>
+    <div class="panel"><i class="corner c1"></i><i class="corner c2"></i><i class="corner c3"></i><i class="corner c4"></i><h2><span class="ic">🛠️</span> OPEN TICKETS</h2><div id="iss"></div></div>
+    <div class="panel"><i class="corner c1"></i><i class="corner c2"></i><i class="corner c3"></i><i class="corner c4"></i><h2><span class="ic">👥</span> VOLUNTEERS ONLINE</h2><div id="vols" class="row"></div></div>
+  </div>
+</div>
+
+<div id="alarm"><div class="box">
+  <h1>🚨 SOS ALERT</h1>
+  <div class="info" id="alarmInfo"></div>
+  <div class="row" style="justify-content:center"><a class="btn green" id="alarmCall" href="#">📞 CALL TEAM</a><button class="btn" id="alarmAck">✋ I'M GOING</button></div>
+  <p class="muted" style="font-size:13px;margin-top:10px">You were picked randomly. If you don't respond, it passes to another volunteer.</p>
+</div></div>
+
+<script src="/assets/js/fx.js"></script>
+<script>
+(function(){
+  const $=s=>document.querySelector(s), esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  $('#bot').innerHTML=FX.robotSVG();
+  let me=null, stopSiren=null, current=null, muteUntil=0, knownIssues=null, wakeLock=null;
+  try{me=JSON.parse(localStorage.getItem('vol')||'null')}catch(e){}
+
+  async function api(a,b){const r=await fetch('/api?action='+a,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(Object.assign({},me,b||{}))});const j=await r.json();if(!j.ok)throw new Error(j.error);return j;}
+
+  $('#lf').onsubmit=async e=>{e.preventDefault();FX.unlockAudio();me=Object.fromEntries(new FormData(e.target));
+    try{await api('vol_poll');localStorage.setItem('vol',JSON.stringify(me));start();FX.chime();}catch(err){FX.toast(err.message,true);me=null;}};
+  $('#out').onclick=()=>{localStorage.removeItem('vol');location.reload();};
+  $('#test').onclick=()=>{FX.unlockAudio();ring({id:0,team_name:'TEST TEAM',booth:'A-00',message:'This is a test alarm',phone:'',created_at:'now'});};
+
+  async function keepAwake(){try{if('wakeLock' in navigator){wakeLock=await navigator.wakeLock.request('screen');$('#wl').textContent='🔆 Screen will stay on';}}catch(e){$('#wl').textContent='⚠ Keep your screen on manually';}}
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden&&me)keepAwake();});
+
+  function start(){
+    $('#loginP').classList.add('hidden');$('#main').classList.remove('hidden');$('#out').classList.remove('hidden');
+    $('#who').textContent='Logged in as '+me.name;keepAwake();poll();setInterval(poll,2500);
+    if('Notification' in window&&Notification.permission==='default')Notification.requestPermission();
+  }
+
+  function ring(e){
+    current=e;
+    $('#alarmInfo').innerHTML=`<b>${esc(e.team_name||'Unknown team')}</b> (${esc(e.team_code||'')})<br>📍 Booth <b>${esc(e.booth||'?')}</b><br>👤 ${esc(e.leader||'')} ${esc(e.phone||'')}<br><span style="color:var(--amber)">"${esc(e.message)}"</span><br><small class="muted">${esc(e.created_at)}</small>`;
+    $('#alarmCall').href='tel:'+String(e.phone||'').replace(/[^0-9+]/g,'');
+    $('#alarm').classList.add('on');
+    if(!stopSiren&&Date.now()>muteUntil)stopSiren=FX.siren();
+    navigator.vibrate&&navigator.vibrate([600,200,600,200,600]);
+    try{if(Notification.permission==='granted')new Notification('🚨 SOS — '+(e.team_name||''),{body:'Booth '+(e.booth||'')+': '+e.message,requireInteraction:true});}catch(x){}
+  }
+  function silence(){if(stopSiren){stopSiren();stopSiren=null;}}
+  function closeAlarm(){silence();$('#alarm').classList.remove('on');current=null;}
+  $('#alarmAck').onclick=async()=>{if(!current)return;if(!current.id){closeAlarm();return;}try{render(await api('vol_ack',{id:current.id}));closeAlarm();FX.toast('You are responding — go now!');}catch(e){FX.toast(e.message,true);}};
+
+  async function poll(){try{const j=await api('vol_poll');render(j);$('#sync').textContent='Last sync '+j.server_time.slice(11);}catch(e){$('#sync').textContent='⚠ Connection lost — retrying…';}}
+
+  function render(j){
+    const open=j.emergencies.filter(e=>e.status==='open'&&e.assigned_to===me.name);
+    if(open.length){ if(!current||current.id!==open[0].id||!$('#alarm').classList.contains('on'))ring(open[0]); else if(!stopSiren&&Date.now()>muteUntil)stopSiren=FX.siren(); }
+    else if(current&&current.id)closeAlarm();
+    $('#ems').innerHTML=j.emergencies.map(e=>`<div class="em ${e.status==='acknowledged'?'ack':''}">
+      <div class="row" style="justify-content:space-between"><b style="font-size:18px">${esc(e.team_name)} • Booth ${esc(e.booth)}</b><span class="chip ${e.status==='open'?'bad':'warn'}">${e.status==='open'?(e.assigned_to===me.name?'🔔 RINGING YOU':'🔔 ringing '+esc(e.assigned_to||'…')):'↪ '+esc(e.acked_by)}</span></div>
+      <div>${esc(e.message)}</div><div class="muted" style="font-size:13px">${esc(e.created_at)} • ${esc(e.phone)}</div>
+      <div class="row mt"><a class="btn green sm" href="tel:${esc(String(e.phone||'').replace(/[^0-9+]/g,''))}">📞 Call</a>
+      ${e.status==='open'?`<button class="btn sm" data-ack="${e.id}">✋ ${e.assigned_to===me.name?"I'm going":'Take over'}</button>`:''}<button class="btn ghost sm" data-res="${e.id}">✔ Resolved</button></div></div>`).join('')||'<p class="muted">No active emergencies ✅</p>';
+    if(knownIssues){const n=j.issues.filter(i=>!knownIssues.has(i.id));if(n.length){FX.chime();FX.toast('🛠️ New ticket: '+n[0].type);}}
+    knownIssues=new Set(j.issues.map(i=>i.id));
+    $('#iss').innerHTML=j.issues.map(i=>`<div class="ticket"><div class="h"><span>#${i.id} • ${esc(i.type)} — ${esc(i.team_name)} (Booth ${esc(i.booth)})</span><span class="chip ${i.status==='open'?'bad':'warn'}">${i.status==='open'?'OPEN':'↪ '+esc(i.handled_by||'')}</span></div>
+      <p>${esc(i.message)}</p><div class="row mt"><a class="btn green sm" href="tel:${esc(String(i.phone||'').replace(/[^0-9+]/g,''))}">📞</a>
+      ${i.status==='open'?`<button class="btn sm" data-take="${i.id}">Take it</button>`:''}<button class="btn ghost sm" data-done="${i.id}">✔ Resolved</button></div></div>`).join('')||'<p class="muted">No open tickets.</p>';
+    $('#vols').innerHTML=j.volunteers.map(v=>`<span class="chip ok">🟢 ${esc(v.name)}</span>`).join('');
+    document.querySelectorAll('[data-ack]').forEach(b=>b.onclick=async()=>{render(await api('vol_ack',{id:+b.dataset.ack}));closeAlarm();});
+    document.querySelectorAll('[data-res]').forEach(b=>b.onclick=async()=>{if(confirm('Mark this SOS resolved?'))render(await api('vol_resolve_sos',{id:+b.dataset.res}));});
+    document.querySelectorAll('[data-take]').forEach(b=>b.onclick=async()=>render(await api('vol_issue',{id:+b.dataset.take,status:'in_progress'})));
+    document.querySelectorAll('[data-done]').forEach(b=>b.onclick=async()=>render(await api('vol_issue',{id:+b.dataset.done,status:'resolved'})));
+  }
+
+  if(me){ // returning volunteer: need a tap to unlock audio
+    $('#loginP').querySelector('h2').textContent='TAP TO RESUME DUTY';
+    $('#lf').elements.name.value=me.name;$('#lf').elements.pin.value=me.pin;
+  }
+})();
+</script>
+</body>
+</html>
