@@ -120,6 +120,8 @@ func migrate() error {
 		{"booth_text", ""},
 		{"self_register", "0"},
 	}
+	dedupeTeams()
+	db.Exec(`CREATE UNIQUE INDEX IF NOT EXISTS teams_name_key ON teams ((regexp_replace(lower(name), '[^a-z0-9]', '', 'g')))`)
 	seedRoster()
 	var vals []string
 	var args []any
@@ -145,6 +147,29 @@ var rosterNames = []string{
 	"Eastern Falcons", "MATRIX", "mymindcretion", ".NET 14",
 	"SPM", "Team SAID", "Veyqon", "Vive on AI",
 	"Batticaloa Municipal Council", "Batticaloa Public Library", "Chomeeswara", "SmartStaff",
+}
+
+// dedupeTeams removes extra copies of the same team name that are still empty
+// (no phone, no attendance/feedback/tickets/SOS). Registered teams are never touched.
+func dedupeTeams() int {
+	r, err := db.Exec(`DELETE FROM teams t WHERE COALESCE(t.phone, '') = ''
+		AND NOT EXISTS (SELECT 1 FROM attendance a WHERE a.team_id = t.id)
+		AND NOT EXISTS (SELECT 1 FROM feedback f WHERE f.team_id = t.id)
+		AND NOT EXISTS (SELECT 1 FROM issues i WHERE i.team_id = t.id)
+		AND NOT EXISTS (SELECT 1 FROM emergencies e WHERE e.team_id = t.id)
+		AND EXISTS (SELECT 1 FROM teams o WHERE o.id <> t.id
+			AND regexp_replace(lower(o.name), '[^a-z0-9]', '', 'g') = regexp_replace(lower(t.name), '[^a-z0-9]', '', 'g')
+			AND (COALESCE(o.phone, '') <> '' OR o.id < t.id))`)
+	if err != nil {
+		fmt.Println("  ! dedupe:", err)
+		return 0
+	}
+	n, _ := r.RowsAffected()
+	if n > 0 {
+		db.Exec(`UPDATE wifi_vouchers SET team_id = NULL, assigned_at = NULL WHERE team_id IS NOT NULL AND team_id NOT IN (SELECT id FROM teams)`)
+		fmt.Printf("  ✔ Removed %d duplicate team(s)\n", n)
+	}
+	return int(n)
 }
 
 func seedRoster() {
@@ -205,10 +230,10 @@ func importRoster(text string) int {
 	if len(vals) == 0 {
 		return 0
 	}
-	dbExec(`INSERT INTO teams (code, token, name, category, booth, members, created_at) VALUES `+strings.Join(vals, ","), args...)
+	added := dbExec(`INSERT INTO teams (code, token, name, category, booth, members, created_at) VALUES `+strings.Join(vals, ",")+` ON CONFLICT DO NOTHING`, args...)
 	dbExec(`UPDATE teams SET code = (CASE category WHEN 'individual' THEN 'IND' WHEN 'school' THEN 'SCH' WHEN 'open' THEN 'OPN'
 		WHEN 'government' THEN 'GOV' ELSE 'TM' END) || '-' || LPAD(id::text, 3, '0') WHERE code LIKE 'TMP%' AND LENGTH(code) = 15`)
-	return len(vals)
+	return int(added)
 }
 
 /* ---------- generic query helpers (rows as maps, like PHP fetchAll) ---------- */

@@ -427,6 +427,12 @@ func handle(action string, in In, w http.ResponseWriter, r *http.Request) M {
 		}
 		return M{}
 
+	case "admin_dedupe":
+		requireAdmin(r)
+		n := dedupeTeams()
+		db.Exec(`CREATE UNIQUE INDEX IF NOT EXISTS teams_name_key ON teams ((regexp_replace(lower(name), '[^a-z0-9]', '', 'g')))`)
+		return M{"removed": n}
+
 	case "admin_roster":
 		requireAdmin(r)
 		return M{"added": importRoster(in.s("text", 60000))}

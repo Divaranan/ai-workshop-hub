@@ -86,12 +86,16 @@
       <td style="white-space:nowrap"><button class="btn sm" data-qr="${t.id}" title="Team QR">QR</button> <button class="btn red sm" data-del="${t.id}" title="Delete">✖</button></td></tr>`).join('');
     return P(`<div class="toolbar"><input id="q" placeholder="🔍 Search name, code, phone, booth…" value="${esc(filt.q)}">
         <select id="fc"><option value="">All categories</option>${Object.keys(CAT).map((k) => `<option value="${k}" ${filt.cat === k ? 'selected' : ''}>${CAT[k]}</option>`).join('')}</select>
-        <a class="btn ghost sm" href="/api?action=export&what=teams">⬇ CSV</a></div>
+        <a class="btn ghost sm" href="/api?action=export&what=teams">⬇ CSV</a><button class="btn violet sm" id="dedupe">🧹 Remove duplicates</button></div>
       <div class="muted" style="margin-bottom:8px">${list.length} team(s) • tap ✔ boxes to mark attendance manually • edit booth and press Enter</div>
       <div class="table-wrap"><table><thead><tr><th>CODE</th><th>TEAM</th><th>CATEGORY</th><th>LEADER</th><th>MEM</th><th>BOOTH</th><th>WIFI</th>${ds.map((d, i) => `<th>D${i + 1}</th>`).join('')}<th></th></tr></thead><tbody>${rows || '<tr><td colspan="10" class="muted">No teams yet</td></tr>'}</tbody></table></div>`, '<span class="ic">👥</span> TEAMS');
   }
   const bind = {};
   bind.teams = () => {
+    $('#dedupe').onclick = async () => {
+      if (!confirm('Remove extra copies of the same team? Only empty copies (not registered at the desk, no attendance) are deleted.')) return;
+      const j = await api('admin_dedupe'); FX.chime(); FX.toast(j.removed + ' duplicate(s) removed'); await load(); render(true);
+    };
     $('#q').oninput = (e) => { filt.q = e.target.value; const pos = e.target.selectionStart; render(true); const q = $('#q'); q.focus(); q.setSelectionRange(pos, pos); };
     $('#fc').onchange = (e) => { filt.cat = e.target.value; render(true); };
     $$('[data-booth]').forEach((i) => { const save = async () => { await api('admin_team_save', { id: i.dataset.booth, booth: i.value }); FX.toast('Booth saved'); i.blur(); load(); }; i.onkeydown = (e) => e.key === 'Enter' && save(); i.onchange = save; });
